@@ -11,10 +11,16 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - run: python3 packaging/macos/sign-app.py --setup --ci
       - run: |
-          security list-keychains -d user
-          security find-identity -p codesigning
+          D=$HOME/.local/share/binachicken/signing
           printf 'int main(void){return 0;}' > /tmp/t.c && cc /tmp/t.c -o /tmp/t
-          id=$(python3 -c "import json,os;print(json.load(open(os.path.expanduser('~/.local/share/binachicken/signing/identity.json')))['identity'])")
-          kc=$HOME/.local/share/binachicken/signing/signing.keychain-db
-          security unlock-keychain -p "$(cat $HOME/.local/share/binachicken/signing/keychain-password)" "$kc"
-          codesign --force --sign "$id" --keychain "$kc" --timestamp=none /tmp/t && echo SIGN-OK
+          id=$(python3 -c "import json,os;print(json.load(open('$D/identity.json'))['identity'])")
+          kc=$D/signing.keychain-db
+          pw=$(cat $D/keychain-password)
+          security unlock-keychain -p "$pw" "$kc"
+          echo "--- keys"; security find-key -a "$kc" 2>&1 | head -5 || true
+          echo "--- dump"; security dump-keychain "$kc" 2>&1 | grep -E "class|labl|0x00000007" | head -10 || true
+          echo "--- A: verbose"; codesign -vvv --force --sign "$id" --keychain "$kc" --timestamp=none /tmp/t 2>&1 && echo A-OK || true
+          echo "--- B: no --keychain"; codesign --force --sign "$id" --timestamp=none /tmp/t 2>&1 && echo B-OK || true
+          echo "--- C: by name"; codesign --force --sign "BinaChicken Local Development" --keychain "$kc" --timestamp=none /tmp/t 2>&1 && echo C-OK || true
+          echo "--- D: repartition"; security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$pw" "$kc" >/dev/null 2>&1; codesign --force --sign "$id" --keychain "$kc" --timestamp=none /tmp/t 2>&1 && echo D-OK || true
+          sw_vers
