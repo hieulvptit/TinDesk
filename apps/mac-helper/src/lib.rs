@@ -11,6 +11,7 @@ pub mod keymap;
 pub mod serve;
 
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
+#[cfg(target_os = "macos")]
 pub(crate) fn error(message: &str) -> Box<dyn std::error::Error + Send + Sync> {
     std::io::Error::other(message).into()
 }
