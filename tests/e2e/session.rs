@@ -266,6 +266,8 @@ async fn signed_accounts_unicode_revocation_and_process_restarts_release_input()
         helper_socket: dir.join("helper.sock"),
         seat: "seat0".into(),
         relay_only: false,
+        sync_socket: None,
+        ssh_port: None,
     };
     let config_path = dir.join("agent.json");
     std::fs::write(&config_path, serde_json::to_vec(&config).unwrap()).unwrap();

@@ -41,4 +41,5 @@ jobs:
       - run: rustup toolchain install 1.95.0 --profile minimal --component rustfmt --component clippy
       - run: scripts/setup-macos-media.sh
       - run: source .deps/media/env.sh && scripts/check.sh
+      - run: python3 packaging/macos/sign-app.py --setup
       - run: source .deps/media/env.sh && packaging/macos/build-app.sh
