@@ -67,7 +67,11 @@ fn pump(controller: &mut Peer, agent: &mut Peer, generation: u64) -> DecodedFram
     let mut offered = controller.epoch();
     loop {
         if sent.elapsed() > Duration::from_millis(100) {
-            agent.push_video(frame.clone()).unwrap();
+            // QueueFull is backpressure on a slow runner; the next tick resends.
+            match agent.push_video(frame.clone()) {
+                Ok(()) | Err(TransportError::QueueFull) => {}
+                Err(error) => panic!("push_video: {error}"),
+            }
             sent = Instant::now();
         }
         for event in controller.events().try_iter().collect::<Vec<_>>() {

@@ -133,6 +133,7 @@ impl ControllerSession {
                 }
                 watched_peer.close();
             })?;
+        #[cfg(target_os = "macos")]
         let agent_tag = grant.agent_id.0.simple().to_string()[..8].to_owned();
         Ok(Self {
             ice: grant.ice_servers.clone(),
