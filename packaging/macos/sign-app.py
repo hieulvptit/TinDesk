@@ -74,9 +74,11 @@ def setup(ci=False):
         cert = DIRECTORY / 'certificate.pem'
         run(['openssl', 'req', '-x509', '-newkey', 'rsa:3072', '-sha256',
              '-nodes', '-days', '3650', '-subj', '/CN=BinaChicken Local Development/',
-             '-addext', 'basicConstraints=critical,CA:TRUE',
-             '-addext', 'keyUsage=critical,digitalSignature,keyCertSign',
-             '-addext', 'extendedKeyUsage=codeSigning',
+             *(['-addext', 'keyUsage=digitalSignature', '-addext', 'extendedKeyUsage=codeSigning']
+               if ci else  # CI keychains reject critical extensions as unusable identities
+               ['-addext', 'basicConstraints=critical,CA:TRUE',
+                '-addext', 'keyUsage=critical,digitalSignature,keyCertSign',
+                '-addext', 'extendedKeyUsage=codeSigning']),
              '-keyout', str(key), '-out', str(cert)])
         fingerprint = run(['openssl', 'x509', '-in', str(cert), '-noout',
                            '-fingerprint', '-sha1']).strip().split('=', 1)[1].replace(':', '')
