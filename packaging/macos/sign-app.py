@@ -54,9 +54,9 @@ def run(args):
     return result.stdout
 
 
-def setup():
+def setup(ci=False):
     if CONFIG.exists():
-        trust_for_signing()
+        trust_for_signing(ci)
         print('Reusing the existing BinaChicken signing certificate.')
         return
     DIRECTORY.mkdir(parents=True, mode=0o700, exist_ok=True)
@@ -95,15 +95,21 @@ def setup():
              '-s', '-k', password, str(keychain)])
     CONFIG.write_text(json.dumps({'identity': fingerprint, 'keychain': str(keychain)}, indent=2) + '\n')
     CONFIG.chmod(0o600)
-    trust_for_signing()
+    trust_for_signing(ci)
     print('Created persistent local certificate:', fingerprint)
 
 
-def trust_for_signing():
+def trust_for_signing(ci=False):
     config = json.loads(CONFIG.read_text())
     ensure_search_list(config['keychain'])
     run(['security', 'unlock-keychain', '-p', (DIRECTORY / 'keychain-password').read_text(),
          config['keychain']])
+    if ci:
+        # Ephemeral runner only: no GUI exists, but sudo is passwordless, so trust
+        # the certificate for code signing in the admin domain instead.
+        run(['sudo', '-n', 'security', 'add-trusted-cert', '-d', '-r', 'trustRoot', '-p', 'codeSign',
+             '-k', '/Library/Keychains/System.keychain', str(DIRECTORY / 'certificate.pem')])
+        return
     valid = run(['security', 'find-identity', '-v', '-p', 'codesigning', config['keychain']])
     if config['identity'] not in valid:
         print('macOS may request approval to trust this local certificate for code signing.', flush=True)
@@ -147,9 +153,9 @@ if __name__ == '__main__':
     if sys.platform != 'darwin':
         raise SystemExit('macOS is required.')
     os.umask(0o077)
-    if sys.argv[1:] == ['--setup']:
-        setup()
+    if sys.argv[1:] in (['--setup'], ['--setup', '--ci']):
+        setup(ci=len(sys.argv) == 3)
     elif len(sys.argv) == 2 and sys.argv[1].endswith('.app'):
         sign(sys.argv[1])
     else:
-        raise SystemExit('Usage: sign-app.py --setup | /path/to/BinaChicken.app')
+        raise SystemExit('Usage: sign-app.py --setup [--ci] | /path/to/BinaChicken.app')
