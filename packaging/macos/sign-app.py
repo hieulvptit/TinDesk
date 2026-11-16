@@ -108,7 +108,7 @@ def trust_for_signing(ci=False):
         # Ephemeral runner only: no GUI exists, but sudo is passwordless, so trust
         # the certificate for code signing in the admin domain instead.
         run(['sudo', '-n', 'security', 'add-trusted-cert', '-d', '-r', 'trustRoot', '-p', 'codeSign',
-             '-k', '/Library/Keychains/System.keychain', str(DIRECTORY / 'certificate.pem')])
+             '-k', config['keychain'], str(DIRECTORY / 'certificate.pem')])
         return
     valid = run(['security', 'find-identity', '-v', '-p', 'codesigning', config['keychain']])
     if config['identity'] not in valid:

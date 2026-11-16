@@ -1,0 +1,20 @@
+name: debug sign
+on:
+  push:
+    paths: ['.github/workflows/debug-sign.yml']
+permissions:
+  contents: read
+jobs:
+  sign:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - run: python3 packaging/macos/sign-app.py --setup --ci
+      - run: |
+          security list-keychains -d user
+          security find-identity -p codesigning
+          printf 'int main(void){return 0;}' > /tmp/t.c && cc /tmp/t.c -o /tmp/t
+          id=$(python3 -c "import json,os;print(json.load(open(os.path.expanduser('~/.local/share/binachicken/signing/identity.json')))['identity'])")
+          kc=$HOME/.local/share/binachicken/signing/signing.keychain-db
+          security unlock-keychain -p "$(cat $HOME/.local/share/binachicken/signing/keychain-password)" "$kc"
+          codesign --force --sign "$id" --keychain "$kc" --timestamp=none /tmp/t && echo SIGN-OK
