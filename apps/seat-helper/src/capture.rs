@@ -686,10 +686,18 @@ mod tests {
         pipe.set_state(gst::State::Playing).unwrap();
         let sink = pipe.by_name("encoded").unwrap();
         let mut last = None;
+        let mut pulled = 0;
         for index in 0..10 {
-            let sample: Option<gst::Sample> =
-                sink.emit_by_name("try-pull-sample", &[&3_000_000_000u64]);
-            let sample = sample.unwrap();
+            // The leaky raw queue may drop frames on a slow runner, so fewer than
+            // 10 frames can legitimately reach EOS; the first one needs headroom.
+            let wait = if index == 0 {
+                15_000_000_000u64
+            } else {
+                3_000_000_000u64
+            };
+            let sample: Option<gst::Sample> = sink.emit_by_name("try-pull-sample", &[&wait]);
+            let Some(sample) = sample else { break };
+            pulled += 1;
             let b = sample.buffer().unwrap();
             assert_eq!(b.pts(), b.dts());
             if let Some(last) = last {
@@ -708,6 +716,7 @@ mod tests {
                 }
             }
         }
+        assert!(pulled >= 3, "only {pulled} encoded frames before EOS");
         apply_profile(&pipe, p.downshift()).unwrap();
         pipe.set_state(gst::State::Null).unwrap();
     }

@@ -15,7 +15,9 @@ jobs:
       - run: sudo python3 scripts/test-ubuntu-installer.py
   ubuntu-native:
     runs-on: ubuntu-24.04
-    container: ubuntu:26.04
+    container:
+      image: ubuntu:26.04
+      options: --dns 8.8.8.8 --dns 1.1.1.1
     env:
       CARGO_BUILD_JOBS: "1"
       RUSTUP_TOOLCHAIN: 1.95.0
