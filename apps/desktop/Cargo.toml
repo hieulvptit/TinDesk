@@ -1,0 +1,27 @@
+[package]
+name = "binachicken-desktop"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+name = "binachicken_desktop"
+path = "src/lib.rs"
+
+[[bin]]
+name = "binachicken-desktop"
+path = "src/main.rs"
+
+[dependencies]
+binachicken-agent = { path = "../agent" }
+binachicken-seat-helper = { path = "../seat-helper" }
+binachicken-sync = { path = "../../crates/sync" }
+binachicken-sync-helper = { path = "../sync-helper" }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync", "signal", "net", "io-util"] }
+serde_json.workspace = true
+libc = "0.2"
+
+[dev-dependencies]
+binachicken-protocol = { path = "../../crates/protocol" }
+tempfile = "3"

@@ -1,0 +1,25 @@
+[package]
+name = "binachicken-rdp"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+ironrdp-connector = "0.12"
+ironrdp-session = "0.13"
+ironrdp-pdu = "0.11"
+ironrdp-input = "0.9"
+ironrdp-graphics = "0.11"
+ironrdp-cliprdr = "0.9"
+ironrdp-svc = "0.10"
+ironrdp-core = "0.3"
+ironrdp-tokio = "0.12"
+ironrdp-tls = { version = "0.3", features = ["rustls"] }
+tokio = { version = "1", features = ["rt-multi-thread", "net", "sync", "time", "macros", "io-util"] }
+thiserror.workspace = true
+sha2 = "0.10"
+rustls = { version = "0.23", default-features = false, features = ["std", "aws_lc_rs"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }
