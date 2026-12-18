@@ -36,7 +36,27 @@ Mac client ──WebRTC "sync" channel──▶ agent (sandboxed) ──unix soc
 Nothing is applied while the greeter or lock screen is showing: there is no user session at the
 greeter, and the agent drops the helper when the session reports `LockedHint=yes`.
 
-## Install on Ubuntu
+## Single per-user app (`binachicken-desktop`)
+For a personal Ubuntu desktop on **X11** ("Ubuntu on Xorg"), `binachicken-desktop` replaces the
+agent + seat helper + input guardian + sync helper with one process that runs as the user:
+
+```
+binachicken-desktop setup [--backend URL]   # config + autostart; copies the backend from /etc/binachicken/agent.json if present
+binachicken-desktop enroll                  # once: sign in with Google
+binachicken-desktop run                     # or just log out/in: autostart runs it
+```
+
+- No root, no system service, no install script. Config `~/.config/binachicken/desktop.json`,
+  identity `~/.local/share/binachicken` (this is a new device: enroll again).
+- The agent code is the same as the system agent; the display helper (capture, input) and the
+  clipboard run as threads and talk to it over private sockets in `$XDG_RUNTIME_DIR/binachicken`
+  (0700). Text and files both work, with no per-user helper to install.
+- The lock screen of an Xorg session is a window on the same display, so it stays visible and
+  controllable. The login screen (before you sign in) is **not**: that needs the system install.
+- Not available here: the root input guardian (a crash can leave a key held until the X
+  connection closes) and the agent sandbox. Use the system install if you need those.
+
+## Install on Ubuntu (system service)
 `scripts/build-linux.sh` now also builds `binachicken-sync-helper`; then
 `sudo packaging/ubuntu/install-sync.sh`. It adds the binary, one autostart entry, `sync_socket` in
 `agent.json` and the agent's `RuntimeDirectory`, then restarts the agent. Client and agent must be

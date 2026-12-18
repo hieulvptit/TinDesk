@@ -91,6 +91,8 @@ pub struct ClientApp {
     toolbar_rect: Option<egui::Rect>,
     toolbar_until: f64,
     telemetry: crate::connection::Telemetry,
+    pub(crate) rdp: Option<crate::rdp_view::RdpView>,
+    pending_rdp_file: Option<std::path::PathBuf>,
 }
 impl ClientApp {
     pub fn new(config: Config) -> Self {
@@ -122,7 +124,13 @@ impl ClientApp {
             toolbar_rect: None,
             toolbar_until: 0.,
             telemetry: Default::default(),
+            rdp: None,
+            pending_rdp_file: None,
         }
+    }
+    /// Queue a `.rdp` file to open on the next frame (command line, drag and drop).
+    pub fn open_rdp_file(&mut self, path: std::path::PathBuf) {
+        self.pending_rdp_file = Some(path);
     }
     fn sign_in(&mut self) {
         self.open_browser_when_ready = true;
@@ -179,7 +187,44 @@ impl ClientApp {
             self.theme_ready = true;
         }
         ui.set_style(ui.ctx().global_style());
-        let remote = {
+        let ctx = ui.ctx().clone();
+        // Finder open events arrive without an egui event, so keep polling.
+        ctx.request_repaint_after(Duration::from_millis(250));
+        let dropped: Vec<_> = ctx.input(|i| {
+            i.raw
+                .dropped_files
+                .iter()
+                .map(|f| f.path().to_path_buf())
+                .collect()
+        });
+        if let Some(path) = dropped
+            .into_iter()
+            .find(|p| crate::rdp_view::is_rdp_path(p))
+        {
+            self.pending_rdp_file = Some(path);
+        }
+        if let Some(path) = crate::open_files::take()
+            .into_iter()
+            .find(|p| crate::rdp_view::is_rdp_path(p))
+        {
+            self.pending_rdp_file = Some(path);
+        }
+        if let Some(path) = self.pending_rdp_file.take() {
+            if self.rdp.as_ref().is_some_and(|r| r.is_busy()) {
+                // One session per window: run the next one in its own process. If that fails the
+                // file is left alone so the token is not wasted.
+                if let Err(e) = std::env::current_exe()
+                    .and_then(|exe| std::process::Command::new(exe).arg(&path).spawn())
+                {
+                    binachicken_rdp::log::log(format!("could not open a new window: {e}"));
+                }
+            } else {
+                self.rdp
+                    .get_or_insert_with(Default::default)
+                    .open_file(&ctx, &path);
+            }
+        }
+        let remote = self.rdp.as_ref().is_some_and(|r| r.is_remote()) || {
             let s = self.state.lock().unwrap();
             s.signed_in && (s.connected || s.connection_requested)
         };
@@ -194,6 +239,12 @@ impl ClientApp {
     }
     fn content(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
+        if let Some(view) = self.rdp.as_mut() {
+            if matches!(view.show(ui), crate::rdp_view::Action::Close) {
+                self.rdp = None;
+            }
+            return;
+        }
         ctx.request_repaint_after(Duration::from_millis(16));
         self.frames.set_repaint(&ctx);
         if self.worker.as_ref().is_some_and(ClientRuntime::is_finished) {

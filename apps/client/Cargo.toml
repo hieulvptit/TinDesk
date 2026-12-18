@@ -6,10 +6,13 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
+# RDP pulls in aws-lc-rs next to ring; pick ring explicitly so rustls has a process default.
+rustls = { version = "0.23", default-features = false, features = ["std", "ring"] }
 binachicken-protocol = { path = "../../crates/protocol" }
 binachicken-device = { path = "../../crates/device" }
 binachicken-transport = { path = "../../crates/transport" }
 binachicken-sync = { path = "../../crates/sync" }
+binachicken-rdp = { path = "../../crates/rdp" }
 eframe = { version = "=0.37.0", default-features = false, features = ["default_fonts", "glow", "x11"] }
 tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros"] }
 tokio-util = "0.7"

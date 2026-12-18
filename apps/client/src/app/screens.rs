@@ -113,6 +113,13 @@ impl ClientApp {
                         {
                             self.sign_in();
                         }
+                        ui.add_space(8.);
+                        if ui
+                            .add_sized([330., 36.], egui::Button::new("Remote Desktop (RDP)"))
+                            .clicked()
+                        {
+                            self.rdp = Some(Default::default());
+                        }
                     } else {
                         ui.spinner();
                         ui.label("Complete sign-in in your browser");
@@ -168,6 +175,9 @@ impl ClientApp {
                     });
                     if ui.button("Refresh").clicked() {
                         self.send(Command::Refresh);
+                    }
+                    if ui.button("RDP").clicked() {
+                        self.rdp = Some(Default::default());
                     }
                 });
             });

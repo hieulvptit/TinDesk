@@ -371,6 +371,34 @@ pub fn serve_with_guardian(
     stop: &AtomicBool,
     guardian_socket: &std::path::Path,
 ) -> Result<()> {
+    serve_inner(
+        peer,
+        monitor,
+        generation,
+        now_ms,
+        stop,
+        Some(guardian_socket),
+    )
+}
+/// For the per-user desktop app: there is no root input guardian, so a crash of this process
+/// can leave a key held until the X connection closes (X releases XTest keys itself then).
+pub fn serve_unguarded(
+    peer: &mut UnixStream,
+    monitor: &mut impl FnMut(&dyn Fn() -> bool) -> Result<Option<DisplayTarget>>,
+    generation: &mut u64,
+    now_ms: impl Fn() -> u64,
+    stop: &AtomicBool,
+) -> Result<()> {
+    serve_inner(peer, monitor, generation, now_ms, stop, None)
+}
+fn serve_inner(
+    peer: &mut UnixStream,
+    monitor: &mut impl FnMut(&dyn Fn() -> bool) -> Result<Option<DisplayTarget>>,
+    generation: &mut u64,
+    now_ms: impl Fn() -> u64,
+    stop: &AtomicBool,
+    guardian_socket: Option<&std::path::Path>,
+) -> Result<()> {
     let output = Output::new(peer.try_clone()?)?;
     output.event(HelperEvent::Ready)?;
     // Reverse local drop order also stops capture before input recovery on
@@ -593,11 +621,10 @@ pub fn serve_with_guardian(
                             return Err("Start display must match current helper display".into());
                         }
                         policy.start_until(session_id, display, now, deadline_boot_ms)?;
-                        input = Some(X11Input::connect_guarded(
-                            t,
-                            guardian_socket,
-                            deadline_boot_ms,
-                        )?);
+                        input = Some(match guardian_socket {
+                            Some(socket) => X11Input::connect_guarded(t, socket, deadline_boot_ms)?,
+                            None => X11Input::connect(t)?,
+                        });
                     }
                     HelperRequest::Input(event) => {
                         policy.accept(&event, now)?;
@@ -614,10 +641,10 @@ pub fn serve_with_guardian(
                         deadline_boot_ms,
                     } => {
                         policy.renew_until(session_id, generation, now, deadline_boot_ms)?;
-                        input
-                            .as_mut()
-                            .ok_or("no input guardian")?
-                            .renew_guardian(deadline_boot_ms)?;
+                        let input = input.as_mut().ok_or("no input guardian")?;
+                        if guardian_socket.is_some() {
+                            input.renew_guardian(deadline_boot_ms)?;
+                        }
                     }
                     HelperRequest::ReleaseAll {
                         session_id,

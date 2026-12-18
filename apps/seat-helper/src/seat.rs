@@ -73,6 +73,9 @@ impl DisplayTarget {
 #[derive(Default)]
 pub struct SeatMonitor {
     output_selector: Option<String>,
+    /// Set for a per-user desktop app: the user's own X display and cookie, used as given
+    /// instead of discovering the physical seat's Xorg through logind and /proc.
+    user_session: Option<(String, PathBuf)>,
     #[cfg(target_os = "linux")]
     probe: x11::ServerProbe,
 }
@@ -158,9 +161,27 @@ fn loginctl(args: &[&str], cancelled: &dyn Fn() -> bool) -> Result<String> {
     )
 }
 impl SeatMonitor {
+    /// A monitor for the X display of the user's own graphical session (`$DISPLAY`,
+    /// `$XAUTHORITY`). The lock screen of an Xorg session lives on this same display.
+    pub fn for_user_session(
+        display: String,
+        authority: PathBuf,
+        output_selector: Option<String>,
+    ) -> Result<Self> {
+        if display_number(&display).is_none() {
+            return Err(error("DISPLAY must be a local display such as :0"));
+        }
+        if !authority.is_absolute() {
+            return Err(error("X authority path must be absolute"));
+        }
+        let mut monitor = Self::with_output(output_selector);
+        monitor.user_session = Some((display, authority));
+        Ok(monitor)
+    }
     pub fn with_output(output_selector: Option<String>) -> Self {
         Self {
             output_selector,
+            user_session: None,
             #[cfg(target_os = "linux")]
             probe: Default::default(),
         }
@@ -182,6 +203,9 @@ impl SeatMonitor {
     }
     #[cfg(target_os = "linux")]
     fn current_linux(&mut self, cancelled: &dyn Fn() -> bool) -> Result<Option<DisplayTarget>> {
+        if let Some((display, authority)) = self.user_session.clone() {
+            return self.current_user(&display, &authority);
+        }
         let session = loginctl(
             &["show-seat", "seat0", "-p", "ActiveSession", "--value"],
             cancelled,
@@ -294,13 +318,67 @@ impl SeatMonitor {
             }
             found = Some(target);
         }
-        let Some(mut target) = found else {
+        let Some(target) = found else {
             self.probe.invalidate();
             return Ok(None);
         };
         if cancelled() {
             return Err(error("seat discovery cancelled"));
         }
+        self.finish(target).map(Some)
+    }
+    /// The user's own session display. `None` while the X server is not reachable (the session
+    /// is ending or has not started), so callers wait instead of failing.
+    #[cfg(target_os = "linux")]
+    fn current_user(
+        &mut self,
+        display: &str,
+        authority: &std::path::Path,
+    ) -> Result<Option<DisplayTarget>> {
+        let mut target = DisplayTarget {
+            seat: "seat0".into(),
+            display: display.into(),
+            authority: authority.to_path_buf(),
+            identity: ServerIdentity {
+                process_start: String::new(),
+                socket_inode: 0,
+                authority_inode: 0,
+                authority_modified_ns: 0,
+                connection_epoch: 0,
+            },
+            output: String::new(),
+            origin_x: 0,
+            origin_y: 0,
+            width: 0,
+            height: 0,
+        };
+        let (Ok(socket), Ok(authority)) = (
+            fs::metadata(target.socket_path()?),
+            fs::metadata(&target.authority),
+        ) else {
+            self.probe.invalidate();
+            return Ok(None);
+        };
+        target.identity.process_start = format!(
+            "{}:{display}:{}",
+            fs::read_to_string("/proc/sys/kernel/random/boot_id")?.trim(),
+            socket.ino()
+        );
+        target.identity.socket_inode = socket.ino();
+        target.identity.authority_inode = authority.ino();
+        target.identity.authority_modified_ns =
+            i128::from(authority.mtime()) * 1_000_000_000 + i128::from(authority.mtime_nsec());
+        match self.finish(target) {
+            Ok(target) => Ok(Some(target)),
+            // Connection refused/closed: the server is gone or restarting.
+            Err(_) => {
+                self.probe.invalidate();
+                Ok(None)
+            }
+        }
+    }
+    #[cfg(target_os = "linux")]
+    fn finish(&mut self, mut target: DisplayTarget) -> Result<DisplayTarget> {
         let (epoch, _, _) = self.probe.refresh(&target)?;
         target.identity.connection_epoch = epoch;
         let output = x11::selected_output(&target, self.output_selector.as_deref())?;
@@ -309,7 +387,7 @@ impl SeatMonitor {
         target.output = output.name;
         target.origin_x = output.x;
         target.origin_y = output.y;
-        Ok(Some(target))
+        Ok(target)
     }
 }
 

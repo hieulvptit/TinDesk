@@ -3,6 +3,7 @@ on:
   workflow_dispatch:
   push:
     tags: ["v*"]
+    branches: [fix/ci-native-checks]
 permissions:
   contents: read
 jobs:
